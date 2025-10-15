@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deckai Battle Log Scraper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-6xl">
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 mb-4">🔥 Deckai Battle Log Scraper</h1>
+            <p class="text-gray-600 mb-6">Scrape battle log data from deckai.app using Firecrawl</p>
+            
+            <button 
+                id="scrapeBtn" 
+                onclick="startScraping()"
+                class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 ease-in-out transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50"
+            >
+                Start Scraping
+            </button>
+        </div>
+
+        <div id="statusContainer" class="hidden bg-blue-50 border-l-4 border-blue-500 p-4 mb-6 rounded">
+            <p class="text-blue-700 font-medium">
+                <span class="inline-block animate-spin mr-2">⚙️</span>
+                <span id="statusText">Scraping in progress...</span>
+            </p>
+        </div>
+
+        <div id="errorContainer" class="hidden bg-red-50 border-l-4 border-red-500 p-4 mb-6 rounded">
+            <p class="text-red-700 font-medium">❌ Error:</p>
+            <p id="errorText" class="text-red-600 mt-2"></p>
+        </div>
+
+        <div id="resultsContainer" class="hidden">
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">📊 Scraping Results</h2>
+                
+                <div class="mb-4">
+                    <button 
+                        onclick="showTab('markdown')" 
+                        id="markdownTab"
+                        class="px-4 py-2 mr-2 rounded-t-lg font-semibold transition bg-blue-600 text-white"
+                    >
+                        Markdown
+                    </button>
+                    <button 
+                        onclick="showTab('html')" 
+                        id="htmlTab"
+                        class="px-4 py-2 mr-2 rounded-t-lg font-semibold transition bg-gray-200 text-gray-700 hover:bg-gray-300"
+                    >
+                        HTML
+                    </button>
+                    <button 
+                        onclick="showTab('metadata')" 
+                        id="metadataTab"
+                        class="px-4 py-2 rounded-t-lg font-semibold transition bg-gray-200 text-gray-700 hover:bg-gray-300"
+                    >
+                        Metadata
+                    </button>
+                </div>
+
+                <div class="mb-4 flex gap-2">
+                    <button 
+                        onclick="downloadMarkdown()"
+                        class="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition"
+                    >
+                        📥 Download Markdown
+                    </button>
+                    <button 
+                        onclick="downloadHTML()"
+                        class="bg-purple-600 hover:bg-purple-700 text-white font-semibold py-2 px-4 rounded-lg transition"
+                    >
+                        📥 Download HTML
+                    </button>
+                    <button 
+                        onclick="downloadJSON()"
+                        class="bg-orange-600 hover:bg-orange-700 text-white font-semibold py-2 px-4 rounded-lg transition"
+                    >
+                        📥 Download JSON
+                    </button>
+                </div>
+
+                <div id="markdownContent" class="tab-content">
+                    <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <pre id="markdownData" class="whitespace-pre-wrap text-sm text-gray-800 font-mono overflow-x-auto"></pre>
+                    </div>
+                </div>
+
+                <div id="htmlContent" class="tab-content hidden">
+                    <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <pre id="htmlData" class="whitespace-pre-wrap text-sm text-gray-800 font-mono overflow-x-auto"></pre>
+                    </div>
+                </div>
+
+                <div id="metadataContent" class="tab-content hidden">
+                    <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <pre id="metadataData" class="whitespace-pre-wrap text-sm text-gray-800 font-mono overflow-x-auto"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+
+        function showTab(tabName) {
+            const tabs = ['markdown', 'html', 'metadata'];
+            tabs.forEach(tab => {
+                const content = document.getElementById(`${tab}Content`);
+                const button = document.getElementById(`${tab}Tab`);
+                
+                if (tab === tabName) {
+                    content.classList.remove('hidden');
+                    button.classList.remove('bg-gray-200', 'text-gray-700', 'hover:bg-gray-300');
+                    button.classList.add('bg-blue-600', 'text-white');
+                } else {
+                    content.classList.add('hidden');
+                    button.classList.remove('bg-blue-600', 'text-white');
+                    button.classList.add('bg-gray-200', 'text-gray-700', 'hover:bg-gray-300');
+                }
+            });
+        }
+
+        function downloadFile(content, filename, contentType) {
+            const blob = new Blob([content], { type: contentType });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadMarkdown() {
+            if (currentData && currentData.markdown) {
+                const timestamp = new Date().toISOString().split('T')[0];
+                downloadFile(currentData.markdown, `battle-log-${timestamp}.md`, 'text/markdown');
+            }
+        }
+
+        function downloadHTML() {
+            if (currentData && currentData.html) {
+                const timestamp = new Date().toISOString().split('T')[0];
+                downloadFile(currentData.html, `battle-log-${timestamp}.html`, 'text/html');
+            }
+        }
+
+        function downloadJSON() {
+            if (currentData) {
+                const timestamp = new Date().toISOString().split('T')[0];
+                const jsonContent = JSON.stringify(currentData, null, 2);
+                downloadFile(jsonContent, `battle-log-${timestamp}.json`, 'application/json');
+            }
+        }
+
+        async function startScraping() {
+            const btn = document.getElementById('scrapeBtn');
+            const statusContainer = document.getElementById('statusContainer');
+            const errorContainer = document.getElementById('errorContainer');
+            const resultsContainer = document.getElementById('resultsContainer');
+            
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+            statusContainer.classList.remove('hidden');
+            errorContainer.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+
+            try {
+                const response = await fetch('/scrape', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentData = data.data;
+                    
+                    document.getElementById('markdownData').textContent = 
+                        currentData.markdown || 'No markdown data available';
+                    
+                    document.getElementById('htmlData').textContent = 
+                        currentData.html || 'No HTML data available';
+                    
+                    document.getElementById('metadataData').textContent = 
+                        JSON.stringify(currentData.metadata, null, 2) || 'No metadata available';
+                    
+                    statusContainer.classList.add('hidden');
+                    resultsContainer.classList.remove('hidden');
+                    showTab('markdown');
+                } else {
+                    throw new Error(data.error || 'Unknown error occurred');
+                }
+
+            } catch (error) {
+                statusContainer.classList.add('hidden');
+                errorContainer.classList.remove('hidden');
+                document.getElementById('errorText').textContent = error.message;
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+    </script>
+</body>
+</html>

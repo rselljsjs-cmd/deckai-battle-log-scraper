@@ -1,0 +1,3 @@
+flask
+firecrawl-py
+python-dotenv
